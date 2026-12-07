@@ -11,8 +11,8 @@ android {
         applicationId = "com.yeosangist.sparkles"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "2.0.2"
+        versionCode = 6
+        versionName = "2.0.3"
     }
 
     buildTypes {

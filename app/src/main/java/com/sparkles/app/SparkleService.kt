@@ -26,6 +26,10 @@ class SparkleService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "sparkles_channel"
         private const val ACTION_STOP = "com.yeosangist.sparkles.ACTION_STOP"
+        const val ACTION_SERVICE_STOPPED = "com.yeosangist.sparkles.ACTION_SERVICE_STOPPED"
+
+        private const val PREFS_NAME = "SparklePrefs"
+        private const val KEY_SERVICE_RUNNING = "service_running"
 
         fun startService(context: Context) {
             val intent = Intent(context, SparkleService::class.java)
@@ -52,6 +56,8 @@ class SparkleService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                saveServiceState(false)
+                sendBroadcast(Intent(ACTION_SERVICE_STOPPED).apply { setPackage(packageName) })
                 stopOverlay()
                 stopSelf()
                 return START_NOT_STICKY
@@ -68,6 +74,7 @@ class SparkleService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        saveServiceState(false)
         stopOverlay()
         unregisterScreenStateReceiver()
     }
@@ -199,6 +206,13 @@ class SparkleService : Service() {
             sparkleView = null
             windowManager = null
         }
+    }
+
+    private fun saveServiceState(isRunning: Boolean) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_SERVICE_RUNNING, isRunning)
+            .apply()
     }
 
     private fun canDrawOverlays(): Boolean {

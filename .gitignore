@@ -17,6 +17,7 @@ captures/
 # Signing keys
 *.jks
 *.keystore
+*.idsig
 
 # Build artifacts
 *.apk

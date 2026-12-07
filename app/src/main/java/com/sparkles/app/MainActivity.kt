@@ -1,7 +1,9 @@
 package com.yeosangist.sparkles
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +31,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var colorSelectorContainer: android.widget.LinearLayout
     private lateinit var colorPresetList: android.widget.LinearLayout
     private var isServiceRunning = false
+    private var ignoreSwitchChange = false
+
+    private val serviceStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != SparkleService.ACTION_SERVICE_STOPPED) return
+            isServiceRunning = false
+            saveServiceState(false)
+            ignoreSwitchChange = true
+            sparkleSwitch.isChecked = false
+            ignoreSwitchChange = false
+        }
+    }
 
     companion object {
         private const val OVERLAY_PERMISSION_REQUEST_CODE = 1
@@ -64,12 +78,22 @@ class MainActivity : AppCompatActivity() {
         loadSavedParameters()
         checkPermissionStatus()
         checkServiceState()
+        registerServiceStateReceiver()
     }
 
     override fun onResume() {
         super.onResume()
         checkPermissionStatus()
         checkServiceState()
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(serviceStateReceiver)
+        } catch (e: IllegalArgumentException) {
+            // Receiver not registered
+        }
+        super.onDestroy()
     }
 
     private fun setupPermissionButton() {
@@ -86,6 +110,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSparkleSwitch() {
         sparkleSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (ignoreSwitchChange) return@setOnCheckedChangeListener
             if (isChecked) {
                 if (hasOverlayPermission()) {
                     startSparkleService()
@@ -219,11 +244,20 @@ class MainActivity : AppCompatActivity() {
         )
         
         if (preset.isRainbow) {
-            // Show horizontal stripes for rainbow/flag presets
-            val stripeWidth = 45
+            // Show horizontal stripes for rainbow/flag presets, sized to match
+            // the single-colour previews (120dp-wide) by sharing the width equally.
+            val totalWidth = (120 * displayMetrics.density).toInt()
+            colorPreview.layoutParams = android.widget.LinearLayout.LayoutParams(
+                totalWidth,
+                height
+            )
             for (color in preset.rainbowColors) {
                 val stripe = android.view.View(context)
-                stripe.layoutParams = android.widget.LinearLayout.LayoutParams(stripeWidth, height)
+                stripe.layoutParams = android.widget.LinearLayout.LayoutParams(
+                    0,
+                    height,
+                    1f
+                )
                 stripe.setBackgroundColor(color)
                 colorPreview.addView(stripe)
             }
@@ -342,6 +376,15 @@ class MainActivity : AppCompatActivity() {
         fadeInInput.setText(SparkleConfig.fadeInDuration.toString())
         fadeOutInput.setText(SparkleConfig.fadeOutDuration.toString())
         updateColorSelectorButton()
+    }
+
+    private fun registerServiceStateReceiver() {
+        val filter = IntentFilter(SparkleService.ACTION_SERVICE_STOPPED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(serviceStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(serviceStateReceiver, filter)
+        }
     }
 
     private fun saveServiceState(isRunning: Boolean) {
