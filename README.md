@@ -8,7 +8,7 @@ This is the Android counterpart to the Linux/X11 `desktop-sparkles.py` implement
 
 ## Screenshots
 
-![](https://imgur.com/tyGnELn.png)
+![](https://i.imgur.com/ApNt81v.jpeg)
 
 ## Features
 
