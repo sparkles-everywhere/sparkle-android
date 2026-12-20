@@ -2,19 +2,30 @@ package com.yeosangist.sparkles
 
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.ColorDrawable
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.switchmaterial.SwitchMaterial
 
 class MainActivity : AppCompatActivity() {
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var scrollView: ScrollView
     private lateinit var permissionButton: Button
     private lateinit var sparkleSwitch: SwitchMaterial
     private lateinit var applyButton: Button
@@ -32,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var colorPresetList: android.widget.LinearLayout
     private var isServiceRunning = false
     private var ignoreSwitchChange = false
+    private var isLightTheme = false
 
     private val serviceStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -48,12 +60,24 @@ class MainActivity : AppCompatActivity() {
         private const val OVERLAY_PERMISSION_REQUEST_CODE = 1
         private const val PREFS_NAME = "SparklePrefs"
         private const val KEY_SERVICE_RUNNING = "service_running"
+        private const val KEY_THEME_LIGHT = "theme_light"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        isLightTheme = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_THEME_LIGHT, false)
+        if (isLightTheme) {
+            setTheme(R.style.Theme_Sparkles_Light)
+        }
         setContentView(R.layout.activity_main)
+        bindUi(loadFromPrefs = true)
+        registerServiceStateReceiver()
+    }
 
+    private fun bindUi(loadFromPrefs: Boolean) {
+        toolbar = findViewById(R.id.toolbar)
+        scrollView = findViewById(R.id.mainScrollView)
         permissionButton = findViewById(R.id.permissionButton)
         sparkleSwitch = findViewById(R.id.sparkleSwitch)
         applyButton = findViewById(R.id.applyButton)
@@ -72,13 +96,19 @@ class MainActivity : AppCompatActivity() {
 
         setupPermissionButton()
         setupSparkleSwitch()
+        setupSwitchTint()
         setupApplyButton()
         setupColorSelector()
+        setupToolbarMenu()
+        setupWindowChrome()
 
-        loadSavedParameters()
+        if (loadFromPrefs) {
+            loadSavedParameters()
+            checkServiceState()
+        } else {
+            updateColorSelectorButton()
+        }
         checkPermissionStatus()
-        checkServiceState()
-        registerServiceStateReceiver()
     }
 
     override fun onResume() {
@@ -94,6 +124,158 @@ class MainActivity : AppCompatActivity() {
             // Receiver not registered
         }
         super.onDestroy()
+    }
+
+    private fun setupToolbarMenu() {
+        toolbar.inflateMenu(R.menu.main_menu)
+        val toggleItem = toolbar.menu.findItem(R.id.action_theme_toggle)
+        if (isLightTheme) {
+            toggleItem.icon = ContextCompat.getDrawable(this, R.drawable.ic_dark_mode)
+            toggleItem.title = "Switch to black theme"
+        } else {
+            toggleItem.icon = ContextCompat.getDrawable(this, R.drawable.ic_light_mode)
+            toggleItem.title = "Switch to light theme"
+        }
+        toolbar.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.action_theme_toggle) {
+                toggleTheme()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun toggleTheme() {
+        val texts = numericInputs().map { it.text.toString() }
+        val wasChecked = sparkleSwitch.isChecked
+        val scrollY = scrollView.scrollY
+        val popupVisible =
+            colorSelectorContainer.visibility == android.view.View.VISIBLE
+
+        isLightTheme = !isLightTheme
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_THEME_LIGHT, isLightTheme).apply()
+
+        setTheme(
+            if (isLightTheme) R.style.Theme_Sparkles_Light else R.style.Theme_Sparkles
+        )
+        val themedContext = ContextThemeWrapper(
+            this,
+            if (isLightTheme) R.style.Theme_Sparkles_Light else R.style.Theme_Sparkles
+        )
+        val inflated = LayoutInflater.from(this)
+            .cloneInContext(themedContext)
+            .inflate(R.layout.activity_main, null)
+        setContentView(inflated)
+        bindUi(loadFromPrefs = false)
+
+        numericInputs().forEachIndexed { index, input ->
+            input.setText(texts[index])
+        }
+        ignoreSwitchChange = true
+        sparkleSwitch.isChecked = wasChecked
+        ignoreSwitchChange = false
+        if (popupVisible) {
+            colorSelectorContainer.visibility = android.view.View.VISIBLE
+            populateColorPresets()
+        }
+        scrollView.post { scrollView.scrollTo(0, scrollY) }
+    }
+
+    private fun numericInputs(): List<EditText> = listOf(
+        sparkleCountInput, minSizeInput, maxSizeInput, minLifetimeInput,
+        maxLifetimeInput, wiggleDistanceInput, maxRotationInput, fadeInInput,
+        fadeOutInput
+    )
+
+    private fun setupWindowChrome() {
+        val surface = ContextCompat.getColor(
+            this,
+            if (isLightTheme) android.R.color.white else android.R.color.black
+        )
+        window.setBackgroundDrawable(ColorDrawable(surface))
+        window.statusBarColor = surface
+        window.navigationBarColor = surface
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = isLightTheme
+            isAppearanceLightNavigationBars = isLightTheme
+        }
+    }
+
+    private fun setupSwitchTint() {
+        val trackUnchecked = ContextCompat.getColor(
+            this,
+            if (isLightTheme) R.color.sparkle_switch_track_unchecked_light
+            else R.color.sparkle_switch_track_unchecked_dark
+        )
+        val thumbUnchecked = ContextCompat.getColor(
+            this,
+            if (isLightTheme) R.color.sparkle_switch_thumb_unchecked_light
+            else R.color.sparkle_switch_thumb_unchecked_dark
+        )
+        val onSurface = ContextCompat.getColor(
+            this,
+            if (isLightTheme) android.R.color.black else android.R.color.white
+        )
+        val surface = ContextCompat.getColor(
+            this,
+            if (isLightTheme) android.R.color.white else android.R.color.black
+        )
+
+        sparkleSwitch.trackTintList = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled, android.R.attr.state_checked),
+                intArrayOf(-android.R.attr.state_enabled, -android.R.attr.state_checked),
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf()
+            ),
+            intArrayOf(
+                ColorUtils.setAlphaComponent(onSurface, (0.12f * 255).toInt()),
+                ColorUtils.setAlphaComponent(trackUnchecked, (0.12f * 255).toInt()),
+                accentCheckedTrackColor(),
+                trackUnchecked
+            )
+        )
+
+        sparkleSwitch.thumbTintList = ColorStateList(
+            arrayOf(
+                intArrayOf(-android.R.attr.state_enabled, -android.R.attr.state_checked),
+                intArrayOf(-android.R.attr.state_enabled, android.R.attr.state_checked),
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf()
+            ),
+            intArrayOf(
+                ColorUtils.setAlphaComponent(onSurface, (0.38f * 255).toInt()),
+                ColorUtils.setAlphaComponent(surface, (0.38f * 255).toInt()),
+                accentCheckedThumbColor(),
+                thumbUnchecked
+            )
+        )
+    }
+
+    private fun accentCheckedTrackColor(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.getColor(
+                this,
+                if (isLightTheme) android.R.color.system_accent1_600
+                else android.R.color.system_accent1_300
+            )
+        } else {
+            ContextCompat.getColor(
+                this,
+                if (isLightTheme) android.R.color.holo_blue_dark
+                else android.R.color.holo_blue_light
+            )
+        }
+    }
+
+    private fun accentCheckedThumbColor(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isLightTheme) {
+            ContextCompat.getColor(this, android.R.color.system_accent1_800)
+        } else {
+            ContextCompat.getColor(this, android.R.color.white)
+        }
     }
 
     private fun setupPermissionButton() {

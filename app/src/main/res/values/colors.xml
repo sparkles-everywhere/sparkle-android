@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#000000</color>
+    <color name="sparkle_switch_track_unchecked_dark">#36343B</color>
+    <color name="sparkle_switch_track_unchecked_light">#E6E0E9</color>
+    <color name="sparkle_switch_thumb_unchecked_dark">#938F99</color>
+    <color name="sparkle_switch_thumb_unchecked_light">#79747E</color>
 </resources>
